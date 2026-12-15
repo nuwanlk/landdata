@@ -1,7 +1,8 @@
 /* ===== Settings stored locally in browser (never committed to GitHub) ===== */
 const STORAGE_KEYS = {
   apiUrl: 'landdata_api_url',
-  token: 'landdata_token'
+  token: 'landdata_token',
+  localRecords: 'landdata_local_records'
 };
 
 function getConfig() {
@@ -13,6 +14,22 @@ function getConfig() {
   } catch (e) {
     return { apiUrl: '', token: '' };
   }
+}
+
+function loadLocalRecords() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.localRecords);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveLocalRecords(list) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.localRecords, JSON.stringify(list.slice(-500)));
+  } catch (e) { /* ignore storage quota errors */ }
 }
 
 const FIELDS = [
@@ -37,7 +54,7 @@ const searchStatusEl = $('searchStatus'), searchResultsEl = $('searchResults');
 const configNoticeEl = $('configNotice');
 let extraColumns = [];
 let cachedRecords = null;
-const sessionRecords = [];
+const sessionRecords = loadLocalRecords();
 let statusTimer;
 
 /* ---------- build fixed fields ---------- */
@@ -118,11 +135,19 @@ function addRow(name) {
   (name ? row.querySelector('.v') : k).focus();
 }
 
+function buildApiUrl(baseUrl, params) {
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  const qs = Object.entries(params)
+    .map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v))
+    .join('&');
+  return baseUrl + sep + qs;
+}
+
 async function loadExtraColumns() {
   const { apiUrl, token } = getConfig();
   if (!apiUrl) return;
   try {
-    const res = await fetch(apiUrl + '?token=' + encodeURIComponent(token));
+    const res = await fetch(buildApiUrl(apiUrl, { token }));
     const out = await res.json();
     if (out.ok) {
       extraColumns = out.extraColumns || [];
@@ -193,7 +218,13 @@ $('f').addEventListener('submit', async (e) => {
     });
     const out = await res.json();
     if (out.ok) {
-      sessionRecords.push({ ...data });
+      const saved = { ...data };
+      const returnedSerial = out.serial ?? out.serialNo ?? out.id ?? out[FIXED[0]] ?? (out.record && out.record[FIXED[0]]);
+      if (!saved[FIXED[0]] && returnedSerial != null && String(returnedSerial).trim()) {
+        saved[FIXED[0]] = String(returnedSerial).trim();
+      }
+      sessionRecords.push(saved);
+      saveLocalRecords(sessionRecords);
       clearForm();
       setStatus('සාර්ථකව සුරකින ලදී ✔  Saved', 'ok', 5000);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -241,13 +272,24 @@ function normalizeRecords(raw) {
   }
   return raw
     .filter(item => item && typeof item === 'object')
-    .map(item => (item.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : item));
+    .map(item => {
+      const inner = item.data ?? item.fields ?? item.record;
+      return inner && typeof inner === 'object' && !Array.isArray(inner) ? inner : item;
+    });
 }
 
 function extractRecordsFromResponse(out) {
+  if (Array.isArray(out)) return normalizeRecords(out);
   if (!out || typeof out !== 'object') return null;
-  const candidate = out.records ?? out.rows ?? out.results ?? out.data;
-  return Array.isArray(candidate) ? normalizeRecords(candidate) : null;
+  const nested = out.data && typeof out.data === 'object' && !Array.isArray(out.data)
+    ? [out.data.records, out.data.rows, out.data.results, out.data.items, out.data.values]
+    : [];
+  const candidates = [
+    out.records, out.rows, out.results, out.items, out.values, out.list, out.data,
+    ...nested
+  ];
+  const found = candidates.find(Array.isArray);
+  return found ? normalizeRecords(found) : null;
 }
 
 function getAllSearchFieldNames() {
@@ -361,11 +403,14 @@ async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.
   const timer = setTimeout(() => ctrl.abort(), 25000);
   try {
     let source = null;
+    let serverMissingRecords = false;
     if (apiUrl) {
-      const url = apiUrl +
-        '?token=' + encodeURIComponent(token) +
-        '&action=search&q=' + encodeURIComponent(String(query || '').trim()) +
-        '&field=' + encodeURIComponent(String(field || '').trim());
+      const url = buildApiUrl(apiUrl, {
+        token,
+        action: 'search',
+        q: String(query || '').trim(),
+        field: String(field || '').trim()
+      });
       const res = await fetch(url, { signal: ctrl.signal });
       const out = await res.json();
       if (!out.ok) {
@@ -383,6 +428,8 @@ async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.
           cachedRecords = serverRecords;
         }
         source = serverRecords;
+      } else {
+        serverMissingRecords = true;
       }
     }
 
@@ -396,6 +443,12 @@ async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.
 
     if (!apiUrl && source.length === 0) {
       setSearchStatus('Configure API URL in Settings first, or save a record in this session.');
+    } else if (serverMissingRecords && cachedRecords === null) {
+      if (matches.length > 0) {
+        setSearchStatus('Showing ' + matches.length + ' locally saved record(s). Update Apps Script doGet() to return "records" from the sheet.', 'ok');
+      } else {
+        setSearchStatus('Apps Script doGet() did not return sheet records (only extraColumns). Update your Apps Script to include "records".', 'err');
+      }
     } else if (matches.length === 0) {
       setSearchStatus('වාර්තා හමු නොවීය (No matching records found).');
     } else {
