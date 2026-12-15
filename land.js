@@ -366,8 +366,6 @@ function filterRecords(records, query, field) {
   });
 }
 
-let lastEditPass = '';
-
 function getRecordDisplayKeys(rec, includeEmpty) {
   const orderedKeys = [];
   const seen = new Set();
@@ -400,7 +398,7 @@ function replaceStoredRecord(oldRec, newRec) {
   }
 }
 
-async function saveRecordEdit(item, rec, fieldInputs, passInput, saveBtn, cancelBtn, editStatusEl) {
+async function saveRecordEdit(item, rec, fieldInputs, saveBtn, cancelBtn, editStatusEl) {
   const changes = {};
   const expected = {};
   fieldInputs.forEach(({ key, el, origRaw }) => {
@@ -433,7 +431,6 @@ async function saveRecordEdit(item, rec, fieldInputs, passInput, saveBtn, cancel
     return;
   }
 
-  const pass = passInput ? passInput.value.trim() : '';
   saveBtn.disabled = true;
   cancelBtn.disabled = true;
   saveBtn.innerHTML = '<span class="spinner"></span>Saving…';
@@ -446,14 +443,13 @@ async function saveRecordEdit(item, rec, fieldInputs, passInput, saveBtn, cancel
     const res = await fetch(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token, action: 'update', pass, row, expected, changes }),
+      body: JSON.stringify({ token, action: 'update', row, expected, changes }),
       signal: ctrl.signal
     });
     const out = await res.json();
     if (!out.ok) {
       if (out.error === 'wrong password') {
-        editStatusEl.textContent = 'වැරදි මුරපදයකි (Wrong edit password).';
-        if (passInput) passInput.focus();
+        editStatusEl.textContent = 'Apps Script updateRecord_() still checks EDIT_PASSWORD. Remove passOk_() in updateRecord_() and redeploy.';
       } else {
         editStatusEl.textContent = 'Could not update: ' + (out.error || 'unknown error');
       }
@@ -461,7 +457,6 @@ async function saveRecordEdit(item, rec, fieldInputs, passInput, saveBtn, cancel
       return;
     }
 
-    lastEditPass = pass;
     let updatedRec = null;
     if (Array.isArray(out.headers)) {
       extraColumns = out.headers
@@ -541,18 +536,6 @@ function enterEditMode(item, rec) {
   const actions = document.createElement('div');
   actions.className = 'edit-actions';
 
-  let passInput = null;
-  if (getConfig().apiUrl) {
-    passInput = document.createElement('input');
-    passInput.type = 'password';
-    passInput.className = 'edit-pass';
-    passInput.placeholder = 'Edit password (if required)';
-    passInput.setAttribute('aria-label', 'Edit password');
-    passInput.autocomplete = 'off';
-    passInput.value = lastEditPass;
-    actions.appendChild(passInput);
-  }
-
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.className = 'btn primary btn-sm';
@@ -570,16 +553,8 @@ function enterEditMode(item, rec) {
   editStatusEl.setAttribute('role', 'status');
   editStatusEl.setAttribute('aria-live', 'polite');
 
-  saveBtn.onclick = () => saveRecordEdit(item, rec, fieldInputs, passInput, saveBtn, cancelBtn, editStatusEl);
+  saveBtn.onclick = () => saveRecordEdit(item, rec, fieldInputs, saveBtn, cancelBtn, editStatusEl);
   cancelBtn.onclick = () => renderResultView(item, rec);
-  if (passInput) {
-    passInput.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        saveBtn.click();
-      }
-    });
-  }
 
   item.append(head, editGrid, actions, editStatusEl);
   const firstEditable = fieldInputs.find(f => !f.el.readOnly);

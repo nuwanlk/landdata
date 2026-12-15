@@ -533,13 +533,6 @@ textarea[readonly]:focus {
   margin-top: .9rem;
 }
 
-.edit-actions .edit-pass {
-  flex: 1 1 180px;
-  max-width: 240px;
-  padding: .42rem .7rem;
-  font-size: .88rem;
-}
-
 .edit-status {
   margin-top: .55rem;
   font-size: .88rem;
