@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="si">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>සැකසුම් — Settings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="land.css">
+</head>
+
+<body>
+
+  <header class="hero">
+    <svg viewBox="0 0 800 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="#9fb4ff" stroke-width="1.2">
+        <path d="M-20 240 C 120 170, 220 270, 360 210 S 600 130, 820 200" />
+        <path d="M-20 205 C 120 135, 220 235, 360 175 S 600 95, 820 165" />
+        <path d="M-20 170 C 120 100, 220 200, 360 140 S 600 60, 820 130" />
+        <path d="M-20 135 C 120 65, 220 165, 360 105 S 600 25, 820 95" />
+        <path d="M-20 100 C 120 30, 220 130, 360 70 S 600 -10, 820 60" />
+        <path d="M-20 275 C 120 205, 220 305, 360 245 S 600 165, 820 235" />
+      </g>
+    </svg>
+    <div class="hero-inner">
+      <div>
+        <h1>සැකසුම් (Settings)</h1>
+        <p>API URL සහ Token ඔබගේ browser එකේ පමණක් සුරැකේ — GitHub වෙත share නොවේ.</p>
+      </div>
+      <a href="land.html" class="hero-link">← Back to form</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>API සම්බන්ධතාවය (Connection settings)</h2>
+      <p class="hint">Google Apps Script Web App URL සහ Token මෙහි ඇතුළත් කරන්න.</p>
+
+      <form id="settingsForm" autocomplete="off" novalidate>
+        <div class="grid">
+          <div class="field">
+            <label for="apiUrl">API URL</label>
+            <input type="url" id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec" required>
+          </div>
+
+          <div class="field">
+            <label for="apiToken">Token</label>
+            <div class="token-wrap">
+              <input type="password" id="apiToken" placeholder="Enter your token">
+              <button type="button" class="btn clear" id="toggleToken" aria-label="Show token">Show</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-actions">
+          <button type="submit" class="btn primary" id="saveSettingsBtn">Save settings</button>
+          <button type="button" class="btn clear" id="testBtn">Test connection</button>
+          <button type="button" class="btn clear" id="clearSettingsBtn">Clear saved</button>
+        </div>
+
+        <div class="status search-status" id="settingsStatus" role="status" aria-live="polite"></div>
+      </form>
+
+      <p class="settings-note">
+        These values are stored locally in this browser's <code>localStorage</code> and are never uploaded to GitHub.
+      </p>
+    </section>
+  </main>
+
+  <script src="settings.js"></script>
+</body>
+
+</html>
