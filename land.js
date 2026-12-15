@@ -2,6 +2,7 @@
 const STORAGE_KEYS = {
   apiUrl: 'landdata_api_url',
   token: 'landdata_token',
+  editPass: 'landdata_edit_pass',
   localRecords: 'landdata_local_records'
 };
 
@@ -9,10 +10,11 @@ function getConfig() {
   try {
     return {
       apiUrl: (localStorage.getItem(STORAGE_KEYS.apiUrl) || '').trim(),
-      token: (localStorage.getItem(STORAGE_KEYS.token) || '').trim()
+      token: (localStorage.getItem(STORAGE_KEYS.token) || '').trim(),
+      editPass: (localStorage.getItem(STORAGE_KEYS.editPass) || '').trim()
     };
   } catch (e) {
-    return { apiUrl: '', token: '' };
+    return { apiUrl: '', token: '', editPass: '' };
   }
 }
 
@@ -49,6 +51,7 @@ const extras = $('extras'), chipsBox = $('chips'), chipsWrap = $('chipsWrap');
 const datalist = $('cols'), emptyNote = $('emptyNote');
 const statusEl = $('status'), submitBtn = $('submitBtn');
 const searchFieldEl = $('searchField'), searchQueryEl = $('searchQuery');
+const searchPassEl = $('searchPass');
 const searchBtn = $('searchBtn'), searchClearBtn = $('searchClearBtn');
 const searchStatusEl = $('searchStatus'), searchResultsEl = $('searchResults');
 const configNoticeEl = $('configNotice');
@@ -225,6 +228,7 @@ $('f').addEventListener('submit', async (e) => {
       }
       sessionRecords.push(saved);
       saveLocalRecords(sessionRecords);
+      cachedRecords = null;
       clearForm();
       setStatus('සාර්ථකව සුරකින ලදී ✔  Saved', 'ok', 5000);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -250,37 +254,52 @@ function setSearchStatus(msg, type) {
   searchStatusEl.className = 'status search-status' + (type ? ' ' + type : '');
 }
 
-function normalizeRecords(raw) {
+const recordRowMap = new WeakMap();
+
+function rowArrayToRecord(headers, values, rowNumber) {
+  const obj = {};
+  let hasAny = false;
+  headers.forEach((h, idx) => {
+    const key = String(h ?? '').trim();
+    if (!key) return;
+    const val = values[idx] == null ? '' : String(values[idx]);
+    if (val.trim()) hasAny = true;
+    obj[key] = val;
+  });
+  if (!hasAny) return null;
+  if (rowNumber != null) recordRowMap.set(obj, rowNumber);
+  return obj;
+}
+
+function normalizeRecords(raw, headers) {
   if (!Array.isArray(raw)) return [];
   if (raw.length > 0 && Array.isArray(raw[0])) {
-    const headers = raw[0].map(h => String(h ?? '').trim());
+    const cols = raw[0].map(h => String(h ?? '').trim());
     const rows = [];
     for (let i = 1; i < raw.length; i++) {
-      const row = raw[i];
-      if (!Array.isArray(row)) continue;
-      const obj = {};
-      let hasAny = false;
-      headers.forEach((h, idx) => {
-        if (!h) return;
-        const val = row[idx] == null ? '' : String(row[idx]);
-        if (val.trim()) hasAny = true;
-        obj[h] = val;
-      });
-      if (hasAny) rows.push(obj);
+      if (!Array.isArray(raw[i])) continue;
+      const obj = rowArrayToRecord(cols, raw[i], i + 1);
+      if (obj) rows.push(obj);
     }
     return rows;
   }
+  const cols = Array.isArray(headers) ? headers.map(h => String(h ?? '').trim()) : null;
   return raw
     .filter(item => item && typeof item === 'object')
     .map(item => {
+      if (Array.isArray(item.v) && cols) {
+        return rowArrayToRecord(cols, item.v, item.r);
+      }
       const inner = item.data ?? item.fields ?? item.record;
       return inner && typeof inner === 'object' && !Array.isArray(inner) ? inner : item;
-    });
+    })
+    .filter(Boolean);
 }
 
 function extractRecordsFromResponse(out) {
   if (Array.isArray(out)) return normalizeRecords(out);
   if (!out || typeof out !== 'object') return null;
+  const headers = Array.isArray(out.headers) ? out.headers : null;
   const nested = out.data && typeof out.data === 'object' && !Array.isArray(out.data)
     ? [out.data.records, out.data.rows, out.data.results, out.data.items, out.data.values]
     : [];
@@ -289,7 +308,7 @@ function extractRecordsFromResponse(out) {
     ...nested
   ];
   const found = candidates.find(Array.isArray);
-  return found ? normalizeRecords(found) : null;
+  return found ? normalizeRecords(found, headers) : null;
 }
 
 function getAllSearchFieldNames() {
@@ -393,43 +412,56 @@ function renderSearchResults(matches) {
   });
 }
 
-async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.value) {
+async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.value, passOverride) {
+  const { apiUrl, token, editPass } = getConfig();
+  const pass = String(passOverride ?? (searchPassEl ? searchPassEl.value : '') ?? '').trim() || editPass;
+
+  if (apiUrl && !pass) {
+    searchResultsEl.innerHTML = '';
+    setSearchStatus('මුරපදය ඇතුළත් කරන්න (Enter the search password or save it in Settings).', 'err');
+    if (searchPassEl) searchPassEl.focus();
+    return [];
+  }
+
   searchBtn.disabled = true;
   searchBtn.innerHTML = '<span class="spinner"></span>Searching…';
   setSearchStatus('');
 
-  const { apiUrl, token } = getConfig();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
   try {
     let source = null;
-    let serverMissingRecords = false;
     if (apiUrl) {
-      const url = buildApiUrl(apiUrl, {
-        token,
-        action: 'search',
-        q: String(query || '').trim(),
-        field: String(field || '').trim()
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token, action: 'list', pass }),
+        signal: ctrl.signal
       });
-      const res = await fetch(url, { signal: ctrl.signal });
       const out = await res.json();
       if (!out.ok) {
         searchResultsEl.innerHTML = '';
-        setSearchStatus('Search failed: ' + (out.error || 'unknown error'), 'err');
+        if (out.error === 'wrong password') {
+          setSearchStatus('වැරදි මුරපදයකි (Wrong password). Check password or Settings.', 'err');
+          if (searchPassEl) searchPassEl.focus();
+        } else {
+          setSearchStatus('Search failed: ' + (out.error || 'unknown error'), 'err');
+        }
         return [];
       }
-      if (Array.isArray(out.extraColumns)) {
+      if (Array.isArray(out.headers)) {
+        extraColumns = out.headers
+          .map(h => String(h ?? '').trim())
+          .filter(h => h && !FIXED.includes(h));
+        renderChips();
+      } else if (Array.isArray(out.extraColumns)) {
         extraColumns = out.extraColumns;
         renderChips();
       }
       const serverRecords = extractRecordsFromResponse(out);
       if (serverRecords !== null) {
-        if (!String(query || '').trim() && !String(field || '').trim()) {
-          cachedRecords = serverRecords;
-        }
+        cachedRecords = serverRecords;
         source = serverRecords;
-      } else {
-        serverMissingRecords = true;
       }
     }
 
@@ -443,12 +475,6 @@ async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.
 
     if (!apiUrl && source.length === 0) {
       setSearchStatus('Configure API URL in Settings first, or save a record in this session.');
-    } else if (serverMissingRecords && cachedRecords === null) {
-      if (matches.length > 0) {
-        setSearchStatus('Showing ' + matches.length + ' locally saved record(s). Update Apps Script doGet() to return "records" from the sheet.', 'ok');
-      } else {
-        setSearchStatus('Apps Script doGet() did not return sheet records (only extraColumns). Update your Apps Script to include "records".', 'err');
-      }
     } else if (matches.length === 0) {
       setSearchStatus('වාර්තා හමු නොවීය (No matching records found).');
     } else {
@@ -481,6 +507,14 @@ searchQueryEl.addEventListener('keydown', e => {
     searchRecords();
   }
 });
+if (searchPassEl) {
+  searchPassEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      searchRecords();
+    }
+  });
+}
 searchClearBtn.onclick = () => {
   searchFieldEl.value = '';
   searchQueryEl.value = '';
@@ -489,12 +523,18 @@ searchClearBtn.onclick = () => {
 };
 
 function syncConfigNotice() {
-  if (!configNoticeEl) return;
-  configNoticeEl.hidden = Boolean(getConfig().apiUrl);
+  const { apiUrl, editPass } = getConfig();
+  if (configNoticeEl) configNoticeEl.hidden = Boolean(apiUrl);
+  if (searchPassEl && editPass && !searchPassEl.value) {
+    searchPassEl.value = editPass;
+  }
 }
 
 window.addEventListener('storage', e => {
-  if (e.key === STORAGE_KEYS.apiUrl || e.key === STORAGE_KEYS.token) {
+  if (e.key === STORAGE_KEYS.apiUrl || e.key === STORAGE_KEYS.token || e.key === STORAGE_KEYS.editPass) {
+    if (e.key === STORAGE_KEYS.editPass && searchPassEl) {
+      searchPassEl.value = getConfig().editPass;
+    }
     syncConfigNotice();
     loadExtraColumns();
   }
