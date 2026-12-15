@@ -36,6 +36,7 @@ const FIELDS = [
   { key: 'අනු අංකය', group: 'g1', placeholder: 'ස්වයංක්‍රීය', readOnly: true },
   { key: 'පිඹුරු අංකය', group: 'g1' },
   { key: 'කැබලි අංකය', group: 'g1' },
+  { key: 'ප්‍රමාණය', group: 'g1' },
   { key: 'මුල් හිමිකම් පාන්නා', group: 'g2' },
   { key: 'වර්තමාන හිමිකම් කියන්නා', group: 'g2' },
   { key: '9 වගන්තිය හිමිකම් පරීක්ෂණ', group: 'g3', textarea: true },
