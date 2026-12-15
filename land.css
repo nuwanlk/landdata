@@ -566,25 +566,31 @@ textarea[readonly]:focus {
 }
 
 /* ---------- settings & config notice ---------- */
-.notice-card {
+.notice-card,
+.sheet-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  border-color: var(--accent);
   background: var(--surface);
+}
+
+.notice-card {
+  border-color: var(--accent);
 }
 
 .notice-card[hidden] {
   display: none;
 }
 
-.notice-card p {
+.notice-card p,
+.sheet-bar p {
   margin: 0;
   font-size: .92rem;
 }
 
-.notice-card .btn {
+.notice-card .btn,
+.sheet-bar .btn {
   flex-shrink: 0;
   text-decoration: none;
   display: inline-block;
@@ -614,7 +620,8 @@ textarea[readonly]:focus {
 }
 
 @media (max-width: 640px) {
-  .notice-card {
+  .notice-card,
+  .sheet-bar {
     flex-direction: column;
     align-items: flex-start;
   }
