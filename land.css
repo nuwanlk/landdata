@@ -483,10 +483,66 @@ textarea[readonly]:focus {
   background: var(--bg);
 }
 
+.result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .7rem;
+  padding-bottom: .55rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.result-meta {
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.btn.btn-sm {
+  padding: .35rem .75rem;
+  font-size: .85rem;
+  border-radius: 8px;
+}
+
 .result-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: .6rem .9rem;
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: .75rem;
+}
+
+.edit-grid .field.full {
+  grid-column: 1 / -1;
+}
+
+.edit-grid textarea {
+  min-height: 4.2rem;
+}
+
+.edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .9rem;
+}
+
+.edit-actions .edit-pass {
+  flex: 1 1 180px;
+  max-width: 240px;
+  padding: .42rem .7rem;
+  font-size: .88rem;
+}
+
+.edit-status {
+  margin-top: .55rem;
+  font-size: .88rem;
 }
 
 .result-pair {

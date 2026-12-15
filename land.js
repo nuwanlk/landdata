@@ -366,45 +366,281 @@ function filterRecords(records, query, field) {
   });
 }
 
+let lastEditPass = '';
+
+function getRecordDisplayKeys(rec, includeEmpty) {
+  const orderedKeys = [];
+  const seen = new Set();
+  const pushKey = k => {
+    const clean = String(k || '').trim();
+    const low = clean.toLowerCase();
+    if (!clean || seen.has(low)) return;
+    seen.add(low);
+    orderedKeys.push(clean);
+  };
+  FIXED.forEach(k => {
+    if (includeEmpty || Object.keys(rec).some(rk => rk.trim().toLowerCase() === k.toLowerCase())) {
+      pushKey(k);
+    }
+  });
+  if (includeEmpty) extraColumns.forEach(pushKey);
+  Object.keys(rec).forEach(pushKey);
+  return orderedKeys;
+}
+
+function replaceStoredRecord(oldRec, newRec) {
+  if (Array.isArray(cachedRecords)) {
+    const idx = cachedRecords.indexOf(oldRec);
+    if (idx > -1) cachedRecords[idx] = newRec;
+  }
+  const sIdx = sessionRecords.indexOf(oldRec);
+  if (sIdx > -1) {
+    sessionRecords[sIdx] = newRec;
+    saveLocalRecords(sessionRecords);
+  }
+}
+
+async function saveRecordEdit(item, rec, fieldInputs, passInput, saveBtn, cancelBtn, editStatusEl) {
+  const changes = {};
+  const expected = {};
+  fieldInputs.forEach(({ key, el, origRaw }) => {
+    if (el.readOnly) return;
+    const nextVal = el.value.trim();
+    if (nextVal !== origRaw.trim()) {
+      changes[key] = nextVal;
+      expected[key] = origRaw;
+    }
+  });
+
+  if (Object.keys(changes).length === 0) {
+    editStatusEl.textContent = 'වෙනසක් සිදු කර නැත (No changes made).';
+    editStatusEl.className = 'status edit-status';
+    return;
+  }
+
+  const { apiUrl, token } = getConfig();
+  if (!apiUrl) {
+    const updated = { ...rec, ...changes };
+    replaceStoredRecord(rec, updated);
+    renderResultView(item, updated, 'සාර්ථකව යාවත්කාලීන කරන ලදී ✔  Updated locally');
+    return;
+  }
+
+  const row = recordRowMap.get(rec);
+  if (!(row >= 2)) {
+    editStatusEl.textContent = 'Row reference missing. Please click Search again.';
+    editStatusEl.className = 'status edit-status err';
+    return;
+  }
+
+  const pass = passInput ? passInput.value.trim() : '';
+  saveBtn.disabled = true;
+  cancelBtn.disabled = true;
+  saveBtn.innerHTML = '<span class="spinner"></span>Saving…';
+  editStatusEl.textContent = '';
+  editStatusEl.className = 'status edit-status';
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token, action: 'update', pass, row, expected, changes }),
+      signal: ctrl.signal
+    });
+    const out = await res.json();
+    if (!out.ok) {
+      if (out.error === 'wrong password') {
+        editStatusEl.textContent = 'වැරදි මුරපදයකි (Wrong edit password).';
+        if (passInput) passInput.focus();
+      } else {
+        editStatusEl.textContent = 'Could not update: ' + (out.error || 'unknown error');
+      }
+      editStatusEl.className = 'status edit-status err';
+      return;
+    }
+
+    lastEditPass = pass;
+    let updatedRec = null;
+    if (Array.isArray(out.headers)) {
+      extraColumns = out.headers
+        .map(h => String(h ?? '').trim())
+        .filter(h => h && !FIXED.includes(h));
+      renderChips();
+      if (out.record && Array.isArray(out.record.v)) {
+        updatedRec = rowArrayToRecord(out.headers, out.record.v, out.record.r);
+      }
+    }
+    if (!updatedRec) {
+      updatedRec = { ...rec, ...changes };
+      recordRowMap.set(updatedRec, row);
+    }
+
+    replaceStoredRecord(rec, updatedRec);
+    renderSearchFields();
+    renderResultView(item, updatedRec, 'සාර්ථකව යාවත්කාලීන කරන ලදී ✔  Updated');
+  } catch (err) {
+    editStatusEl.textContent = err.name === 'AbortError'
+      ? 'The server took too long while updating.'
+      : 'Network error while updating. Please try again.';
+    editStatusEl.className = 'status edit-status err';
+  } finally {
+    clearTimeout(timer);
+    if (saveBtn.isConnected) {
+      saveBtn.disabled = false;
+      cancelBtn.disabled = false;
+      saveBtn.textContent = 'Save changes';
+    }
+  }
+}
+
+function enterEditMode(item, rec) {
+  item.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'result-head';
+  const meta = document.createElement('div');
+  meta.className = 'result-meta';
+  const serial = String(getFieldValue(rec, FIXED[0]) ?? '').trim();
+  const rowNum = recordRowMap.get(rec);
+  meta.textContent = 'Editing' + (serial ? ' #' + serial : '') + (rowNum ? ' (Row ' + rowNum + ')' : '');
+  head.appendChild(meta);
+
+  const editGrid = document.createElement('div');
+  editGrid.className = 'edit-grid';
+
+  const fieldInputs = [];
+  const keys = getRecordDisplayKeys(rec, true);
+  keys.forEach((key, idx) => {
+    const fieldDef = FIELDS.find(f => f.key === key);
+    const origRaw = String(getFieldValue(rec, key) ?? '');
+    const isTextarea = (fieldDef && fieldDef.textarea) || origRaw.includes('\n');
+    const isReadOnly = Boolean(fieldDef && fieldDef.readOnly);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'field' + ((fieldDef && fieldDef.full) ? ' full' : '');
+    const lbl = document.createElement('label');
+    const inputId = 'edit-' + (rowNum || 'r') + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
+    lbl.htmlFor = inputId;
+    lbl.textContent = key;
+
+    const el = document.createElement(isTextarea ? 'textarea' : 'input');
+    if (!isTextarea) el.type = 'text';
+    el.id = inputId;
+    el.value = origRaw;
+    if (isReadOnly) {
+      el.readOnly = true;
+      el.setAttribute('aria-readonly', 'true');
+    }
+
+    wrap.append(lbl, el);
+    editGrid.appendChild(wrap);
+    fieldInputs.push({ key, el, origRaw });
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'edit-actions';
+
+  let passInput = null;
+  if (getConfig().apiUrl) {
+    passInput = document.createElement('input');
+    passInput.type = 'password';
+    passInput.className = 'edit-pass';
+    passInput.placeholder = 'Edit password (if required)';
+    passInput.setAttribute('aria-label', 'Edit password');
+    passInput.autocomplete = 'off';
+    passInput.value = lastEditPass;
+    actions.appendChild(passInput);
+  }
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'btn primary btn-sm';
+  saveBtn.textContent = 'Save changes';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn clear btn-sm';
+  cancelBtn.textContent = 'Cancel';
+
+  actions.append(saveBtn, cancelBtn);
+
+  const editStatusEl = document.createElement('div');
+  editStatusEl.className = 'status edit-status';
+  editStatusEl.setAttribute('role', 'status');
+  editStatusEl.setAttribute('aria-live', 'polite');
+
+  saveBtn.onclick = () => saveRecordEdit(item, rec, fieldInputs, passInput, saveBtn, cancelBtn, editStatusEl);
+  cancelBtn.onclick = () => renderResultView(item, rec);
+  if (passInput) {
+    passInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveBtn.click();
+      }
+    });
+  }
+
+  item.append(head, editGrid, actions, editStatusEl);
+  const firstEditable = fieldInputs.find(f => !f.el.readOnly);
+  if (firstEditable) firstEditable.el.focus();
+}
+
+function renderResultView(item, rec, noticeMsg) {
+  item.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'result-head';
+  const meta = document.createElement('div');
+  meta.className = 'result-meta';
+  const serial = String(getFieldValue(rec, FIXED[0]) ?? '').trim();
+  const rowNum = recordRowMap.get(rec);
+  meta.textContent = (serial ? '#' + serial : 'Record') + (rowNum ? ' · Row ' + rowNum : '');
+
+  const editBtn = document.createElement('button');
+  editBtn.type = 'button';
+  editBtn.className = 'btn clear btn-sm';
+  editBtn.textContent = 'Edit';
+  editBtn.onclick = () => enterEditMode(item, rec);
+
+  head.append(meta, editBtn);
+
+  const grid = document.createElement('div');
+  grid.className = 'result-grid';
+
+  getRecordDisplayKeys(rec, false).forEach(key => {
+    const rawVal = getFieldValue(rec, key);
+    const val = rawVal == null ? '' : String(rawVal).trim();
+    if (!val) return;
+    const pair = document.createElement('div');
+    pair.className = 'result-pair';
+    const kEl = document.createElement('div');
+    kEl.className = 'result-key';
+    kEl.textContent = key;
+    const vEl = document.createElement('div');
+    vEl.className = 'result-val';
+    vEl.textContent = val;
+    pair.append(kEl, vEl);
+    grid.appendChild(pair);
+  });
+
+  item.append(head, grid);
+
+  if (noticeMsg) {
+    const msgEl = document.createElement('div');
+    msgEl.className = 'status edit-status ok';
+    msgEl.textContent = noticeMsg;
+    item.appendChild(msgEl);
+  }
+}
+
 function renderSearchResults(matches) {
   searchResultsEl.innerHTML = '';
   matches.forEach(rec => {
     const item = document.createElement('article');
     item.className = 'result-item';
-    const grid = document.createElement('div');
-    grid.className = 'result-grid';
-
-    const orderedKeys = [];
-    const seen = new Set();
-    const pushKey = k => {
-      const low = k.trim().toLowerCase();
-      if (seen.has(low)) return;
-      seen.add(low);
-      orderedKeys.push(k);
-    };
-    FIXED.forEach(k => {
-      if (Object.keys(rec).some(rk => rk.trim().toLowerCase() === k.toLowerCase())) pushKey(k);
-    });
-    Object.keys(rec).forEach(pushKey);
-
-    orderedKeys.forEach(key => {
-      const rawVal = getFieldValue(rec, key);
-      const val = rawVal == null ? '' : String(rawVal).trim();
-      if (!val) return;
-      const pair = document.createElement('div');
-      pair.className = 'result-pair';
-      const kEl = document.createElement('div');
-      kEl.className = 'result-key';
-      kEl.textContent = key;
-      const vEl = document.createElement('div');
-      vEl.className = 'result-val';
-      vEl.textContent = val;
-      pair.append(kEl, vEl);
-      grid.appendChild(pair);
-    });
-
-    if (grid.children.length) {
-      item.appendChild(grid);
+    renderResultView(item, rec);
+    if (item.querySelector('.result-grid').children.length) {
       searchResultsEl.appendChild(item);
     }
   });
