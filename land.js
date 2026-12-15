@@ -2,7 +2,6 @@
 const STORAGE_KEYS = {
   apiUrl: 'landdata_api_url',
   token: 'landdata_token',
-  editPass: 'landdata_edit_pass',
   localRecords: 'landdata_local_records'
 };
 
@@ -10,11 +9,10 @@ function getConfig() {
   try {
     return {
       apiUrl: (localStorage.getItem(STORAGE_KEYS.apiUrl) || '').trim(),
-      token: (localStorage.getItem(STORAGE_KEYS.token) || '').trim(),
-      editPass: (localStorage.getItem(STORAGE_KEYS.editPass) || '').trim()
+      token: (localStorage.getItem(STORAGE_KEYS.token) || '').trim()
     };
   } catch (e) {
-    return { apiUrl: '', token: '', editPass: '' };
+    return { apiUrl: '', token: '' };
   }
 }
 
@@ -36,7 +34,7 @@ function saveLocalRecords(list) {
 
 const FIELDS = [
   { key: 'අනු අංකය', group: 'g1', placeholder: 'ස්වයංක්‍රීය', readOnly: true },
-  { key: 'මු.පි.', group: 'g1' },
+  { key: 'පිඹුරු අංකය', group: 'g1' },
   { key: 'කැබලි අංකය', group: 'g1' },
   { key: 'මුල් හිමිකම් පාන්නා', group: 'g2' },
   { key: 'වර්තමාන හිමිකම් කියන්නා', group: 'g2' },
@@ -51,7 +49,6 @@ const extras = $('extras'), chipsBox = $('chips'), chipsWrap = $('chipsWrap');
 const datalist = $('cols'), emptyNote = $('emptyNote');
 const statusEl = $('status'), submitBtn = $('submitBtn');
 const searchFieldEl = $('searchField'), searchQueryEl = $('searchQuery');
-const searchPassEl = $('searchPass');
 const searchBtn = $('searchBtn'), searchClearBtn = $('searchClearBtn');
 const searchStatusEl = $('searchStatus'), searchResultsEl = $('searchResults');
 const configNoticeEl = $('configNotice');
@@ -412,16 +409,8 @@ function renderSearchResults(matches) {
   });
 }
 
-async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.value, passOverride) {
-  const { apiUrl, token, editPass } = getConfig();
-  const pass = String(passOverride ?? (searchPassEl ? searchPassEl.value : '') ?? '').trim() || editPass;
-
-  if (apiUrl && !pass) {
-    searchResultsEl.innerHTML = '';
-    setSearchStatus('මුරපදය ඇතුළත් කරන්න (Enter the search password or save it in Settings).', 'err');
-    if (searchPassEl) searchPassEl.focus();
-    return [];
-  }
+async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.value) {
+  const { apiUrl, token } = getConfig();
 
   searchBtn.disabled = true;
   searchBtn.innerHTML = '<span class="spinner"></span>Searching…';
@@ -435,15 +424,14 @@ async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token, action: 'list', pass }),
+        body: JSON.stringify({ token, action: 'list' }),
         signal: ctrl.signal
       });
       const out = await res.json();
       if (!out.ok) {
         searchResultsEl.innerHTML = '';
         if (out.error === 'wrong password') {
-          setSearchStatus('වැරදි මුරපදයකි (Wrong password). Check password or Settings.', 'err');
-          if (searchPassEl) searchPassEl.focus();
+          setSearchStatus('Apps Script listRecords_() still requires EDIT_PASSWORD. Remove the passOk_() check in listRecords_() and redeploy.', 'err');
         } else {
           setSearchStatus('Search failed: ' + (out.error || 'unknown error'), 'err');
         }
@@ -507,14 +495,6 @@ searchQueryEl.addEventListener('keydown', e => {
     searchRecords();
   }
 });
-if (searchPassEl) {
-  searchPassEl.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      searchRecords();
-    }
-  });
-}
 searchClearBtn.onclick = () => {
   searchFieldEl.value = '';
   searchQueryEl.value = '';
@@ -523,18 +503,11 @@ searchClearBtn.onclick = () => {
 };
 
 function syncConfigNotice() {
-  const { apiUrl, editPass } = getConfig();
-  if (configNoticeEl) configNoticeEl.hidden = Boolean(apiUrl);
-  if (searchPassEl && editPass && !searchPassEl.value) {
-    searchPassEl.value = editPass;
-  }
+  if (configNoticeEl) configNoticeEl.hidden = Boolean(getConfig().apiUrl);
 }
 
 window.addEventListener('storage', e => {
-  if (e.key === STORAGE_KEYS.apiUrl || e.key === STORAGE_KEYS.token || e.key === STORAGE_KEYS.editPass) {
-    if (e.key === STORAGE_KEYS.editPass && searchPassEl) {
-      searchPassEl.value = getConfig().editPass;
-    }
+  if (e.key === STORAGE_KEYS.apiUrl || e.key === STORAGE_KEYS.token) {
     syncConfigNotice();
     loadExtraColumns();
   }
