@@ -249,6 +249,45 @@ textarea[readonly]:focus {
   grid-column: 1 / -1;
 }
 
+/* ---------- radio buttons ---------- */
+.radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.field label.radio-option {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin-bottom: 0;
+  padding: .55rem .9rem;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  font-weight: 500;
+  transition: border-color .15s, background .15s;
+}
+
+.field label.radio-option:hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.field label.radio-option:has(input:checked) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.radio-option input[type=radio] {
+  accent-color: var(--brand);
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  cursor: pointer;
+}
+
 /* ---------- extra columns ---------- */
 .chips-wrap {
   margin-bottom: 1rem;
@@ -526,6 +565,45 @@ textarea[readonly]:focus {
 
 .edit-grid .field.full {
   grid-column: 1 / -1;
+}
+
+/* ---------- radio buttons ---------- */
+.radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.field label.radio-option {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin-bottom: 0;
+  padding: .55rem .9rem;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  font-weight: 500;
+  transition: border-color .15s, background .15s;
+}
+
+.field label.radio-option:hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.field label.radio-option:has(input:checked) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.radio-option input[type=radio] {
+  accent-color: var(--brand);
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  cursor: pointer;
 }
 
 .edit-grid textarea {

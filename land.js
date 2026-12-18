@@ -39,8 +39,8 @@ const FIELDS = [
   { key: 'ප්‍රමාණය', group: 'g1' },
   { key: 'මුල් හිමිකම් පාන්නා', group: 'g2' },
   { key: 'වර්තමාන හිමිකම් කියන්නා', group: 'g2' },
-  { key: '9 වගන්තිය හිමිකම් පරීක්ෂණයට පැමිණියා', group: 'g3', textarea: true },
-  { key: 'ජංගම සේවයට පැමිණියා', group: 'g3', textarea: true },
+  { key: '9 වගන්තිය හිමිකම් පරීක්ෂණයට පැමිණියා', group: 'g3', options: ['ඔව්', 'නැත'] },
+  { key: 'ජංගම සේවයට පැමිණියා', group: 'g3', options: ['ඔව්', 'නැත'] },
   { key: 'ලබාදුන් ලේඛන', group: 'g3', textarea: true, full: true }
 ];
 const FIXED = FIELDS.map(f => f.key);
@@ -59,6 +59,38 @@ let cachedRecords = null;
 const sessionRecords = loadLocalRecords();
 let statusTimer;
 
+/* ---------- radio group helper ---------- */
+function createRadioGroup(name, options, selectedValue) {
+  const group = document.createElement('div');
+  group.className = 'radio-group';
+  group.setAttribute('role', 'radiogroup');
+  const radios = [];
+  options.forEach(opt => {
+    const lbl = document.createElement('label');
+    lbl.className = 'radio-option';
+    const r = document.createElement('input');
+    r.type = 'radio';
+    r.name = name;
+    r.value = opt;
+    if (selectedValue === opt) r.checked = true;
+    const span = document.createElement('span');
+    span.textContent = opt;
+    lbl.append(r, span);
+    group.appendChild(lbl);
+    radios.push(r);
+  });
+  return {
+    group,
+    getValue: () => {
+      const checked = radios.find(r => r.checked);
+      return checked ? checked.value : '';
+    },
+    focus: () => {
+      if (radios[0]) radios[0].focus();
+    }
+  };
+}
+
 /* ---------- build fixed fields ---------- */
 const inputs = [];
 if (formEl) {
@@ -69,20 +101,28 @@ if (formEl) {
     wrap.className = 'field' + (f.full ? ' full' : '');
     const id = 'fld' + i;
     const label = document.createElement('label');
-    label.htmlFor = id;
     label.textContent = f.key;
-    const el = document.createElement(f.textarea ? 'textarea' : 'input');
-    if (!f.textarea) el.type = 'text';
-    el.id = id;
-    el.dataset.key = f.key;
-    if (f.placeholder) el.placeholder = f.placeholder;
-    if (f.readOnly) {
-      el.readOnly = true;
-      el.setAttribute('aria-readonly', 'true');
+
+    if (Array.isArray(f.options)) {
+      const rg = createRadioGroup(id, f.options, '');
+      wrap.append(label, rg.group);
+      groupEl.appendChild(wrap);
+      inputs.push({ key: f.key, readOnly: false, getValue: rg.getValue, focus: rg.focus });
+    } else {
+      label.htmlFor = id;
+      const el = document.createElement(f.textarea ? 'textarea' : 'input');
+      if (!f.textarea) el.type = 'text';
+      el.id = id;
+      el.dataset.key = f.key;
+      if (f.placeholder) el.placeholder = f.placeholder;
+      if (f.readOnly) {
+        el.readOnly = true;
+        el.setAttribute('aria-readonly', 'true');
+      }
+      wrap.append(label, el);
+      groupEl.appendChild(wrap);
+      inputs.push({ key: f.key, readOnly: Boolean(f.readOnly), getValue: () => el.value.trim(), focus: () => el.focus() });
     }
-    wrap.append(label, el);
-    groupEl.appendChild(wrap);
-    inputs.push(el);
   });
 }
 
@@ -182,7 +222,7 @@ function clearForm() {
 }
 if (clearBtn) {
   clearBtn.onclick = () => {
-    const hasData = inputs.some(i => i.value.trim()) || (extras && extras.children.length);
+    const hasData = inputs.some(i => i.getValue()) || (extras && extras.children.length);
     if (!hasData || confirm('Clear everything you typed?')) { clearForm(); setStatus(''); }
   };
 }
@@ -193,7 +233,7 @@ if (clearBtn) {
       e.preventDefault();
 
       const data = {};
-      inputs.forEach(i => { data[i.dataset.key] = i.value.trim(); });
+      inputs.forEach(i => { data[i.key] = i.getValue(); });
 
       // extra fields
       const seen = new Set();
@@ -418,9 +458,9 @@ function replaceStoredRecord(oldRec, newRec) {
 async function saveRecordEdit(item, rec, fieldInputs, saveBtn, cancelBtn, editStatusEl) {
   const changes = {};
   const expected = {};
-  fieldInputs.forEach(({ key, el, origRaw }) => {
-    if (el.readOnly) return;
-    const nextVal = el.value.trim();
+  fieldInputs.forEach(({ key, readOnly, getValue, origRaw }) => {
+    if (readOnly) return;
+    const nextVal = getValue();
     if (nextVal !== origRaw.trim()) {
       changes[key] = nextVal;
       expected[key] = origRaw;
@@ -533,21 +573,28 @@ function enterEditMode(item, rec) {
     wrap.className = 'field' + ((fieldDef && fieldDef.full) ? ' full' : '');
     const lbl = document.createElement('label');
     const inputId = 'edit-' + (rowNum || 'r') + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
-    lbl.htmlFor = inputId;
     lbl.textContent = key;
 
-    const el = document.createElement(isTextarea ? 'textarea' : 'input');
-    if (!isTextarea) el.type = 'text';
-    el.id = inputId;
-    el.value = origRaw;
-    if (isReadOnly) {
-      el.readOnly = true;
-      el.setAttribute('aria-readonly', 'true');
-    }
+    if (fieldDef && Array.isArray(fieldDef.options)) {
+      const rg = createRadioGroup(inputId, fieldDef.options, origRaw.trim());
+      wrap.append(lbl, rg.group);
+      editGrid.appendChild(wrap);
+      fieldInputs.push({ key, readOnly: false, getValue: rg.getValue, focus: rg.focus, origRaw });
+    } else {
+      lbl.htmlFor = inputId;
+      const el = document.createElement(isTextarea ? 'textarea' : 'input');
+      if (!isTextarea) el.type = 'text';
+      el.id = inputId;
+      el.value = origRaw;
+      if (isReadOnly) {
+        el.readOnly = true;
+        el.setAttribute('aria-readonly', 'true');
+      }
 
-    wrap.append(lbl, el);
-    editGrid.appendChild(wrap);
-    fieldInputs.push({ key, el, origRaw });
+      wrap.append(lbl, el);
+      editGrid.appendChild(wrap);
+      fieldInputs.push({ key, readOnly: isReadOnly, getValue: () => el.value.trim(), focus: () => el.focus(), origRaw });
+    }
   });
 
   const actions = document.createElement('div');
@@ -574,8 +621,8 @@ function enterEditMode(item, rec) {
   cancelBtn.onclick = () => renderResultView(item, rec);
 
   item.append(head, editGrid, actions, editStatusEl);
-  const firstEditable = fieldInputs.find(f => !f.el.readOnly);
-  if (firstEditable) firstEditable.el.focus();
+  const firstEditable = fieldInputs.find(f => !f.readOnly);
+  if (firstEditable) firstEditable.focus();
 }
 
 function renderResultView(item, rec, noticeMsg) {
