@@ -10,7 +10,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="land.css?v=8">
+  <link rel="stylesheet" href="land.css?v=9">
 </head>
 
 <body>
@@ -31,7 +31,10 @@
         <h1>ජංගම සේවයේ දත්ත ඇතුළත් කිරීම</h1>
         <p>පහත තොරතුරු පුරවා සුරකින්න. එම තොරතුරු Google sheet එකෙහි සුරැකේ</p>
       </div>
-      <a href="settings.html" class="hero-link" aria-label="Settings">⚙ Settings</a>
+      <div class="hero-actions">
+        <a href="search.html" class="hero-link">🔍 Search records</a>
+        <a href="settings.html" class="hero-link" aria-label="Settings">⚙ Settings</a>
+      </div>
     </div>
   </header>
 
@@ -98,34 +101,9 @@
         </div>
       </div>
     </form>
-
-    <section class="card search-card" id="searchCard" aria-labelledby="searchHeading">
-      <h2 id="searchHeading">දත්ත සෙවීම (Search records)</h2>
-      <p class="hint">ඕනෑම තීරුවකින් හෝ සියලුම තීරු හරහා වාර්තා සොයන්න. Search saved records by any field.</p>
-
-      <div class="search-controls">
-        <div class="field">
-          <label for="searchField">තීරුව (Field)</label>
-          <select id="searchField">
-            <option value="">සියලුම තීරු (All fields)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="searchQuery">සෙවුම් වචනය (Search term)</label>
-          <input type="text" id="searchQuery" placeholder="සෙවීමට අගය ඇතුළත් කරන්න…" autocomplete="off">
-        </div>
-        <div class="search-actions">
-          <button type="button" class="btn primary" id="searchBtn">Search</button>
-          <button type="button" class="btn clear" id="searchClearBtn">Reset</button>
-        </div>
-      </div>
-
-      <div class="status search-status" id="searchStatus" role="status" aria-live="polite"></div>
-      <div class="search-results" id="searchResults"></div>
-    </section>
   </main>
 
-  <script src="land.js?v=8"></script>
+  <script src="land.js?v=9"></script>
 </body>
 
 </html>

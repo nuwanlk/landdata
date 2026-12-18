@@ -77,6 +77,13 @@ body {
   gap: 1rem;
 }
 
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  flex-shrink: 0;
+}
+
 .hero-link {
   flex-shrink: 0;
   display: inline-flex;

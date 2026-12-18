@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="si">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>දත්ත සෙවීම — Search records</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="land.css?v=9">
+</head>
+
+<body>
+
+  <header class="hero">
+    <svg viewBox="0 0 800 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="#9fb4ff" stroke-width="1.2">
+        <path d="M-20 240 C 120 170, 220 270, 360 210 S 600 130, 820 200" />
+        <path d="M-20 205 C 120 135, 220 235, 360 175 S 600 95, 820 165" />
+        <path d="M-20 170 C 120 100, 220 200, 360 140 S 600 60, 820 130" />
+        <path d="M-20 135 C 120 65, 220 165, 360 105 S 600 25, 820 95" />
+        <path d="M-20 100 C 120 30, 220 130, 360 70 S 600 -10, 820 60" />
+        <path d="M-20 275 C 120 205, 220 305, 360 245 S 600 165, 820 235" />
+      </g>
+    </svg>
+    <div class="hero-inner">
+      <div>
+        <h1>දත්ත සෙවීම (Search records)</h1>
+        <p>ඕනෑම තීරුවකින් වාර්තා සොයන්න සහ සංස්කරණය කරන්න. Search and edit saved records.</p>
+      </div>
+      <div class="hero-actions">
+        <a href="index.html" class="hero-link">← Back to form</a>
+        <a href="settings.html" class="hero-link" aria-label="Settings">⚙ Settings</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card notice-card" id="configNotice" hidden>
+      <p><strong>සැකසුම් අවශ්‍යයි (Setup required):</strong> API URL සහ Token තවමත් ඇතුළත් කර නැත. Settings පිටුවට ගොස් ඔබගේ browser එකේ සුරකින්න.</p>
+      <a href="settings.html" class="btn primary">Open Settings</a>
+    </section>
+
+    <section class="card search-card" id="searchCard" aria-labelledby="searchHeading">
+      <h2 id="searchHeading">දත්ත සෙවීම (Search records)</h2>
+      <p class="hint">ඕනෑම තීරුවකින් හෝ සියලුම තීරු හරහා වාර්තා සොයන්න. Search saved records by any field.</p>
+
+      <div class="search-controls">
+        <div class="field">
+          <label for="searchField">තීරුව (Field)</label>
+          <select id="searchField">
+            <option value="">සියලුම තීරු (All fields)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="searchQuery">සෙවුම් වචනය (Search term)</label>
+          <input type="text" id="searchQuery" placeholder="සෙවීමට අගය ඇතුළත් කරන්න…" autocomplete="off">
+        </div>
+        <div class="search-actions">
+          <button type="button" class="btn primary" id="searchBtn">Search</button>
+          <button type="button" class="btn clear" id="searchClearBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="status search-status" id="searchStatus" role="status" aria-live="polite"></div>
+      <div class="search-results" id="searchResults"></div>
+    </section>
+  </main>
+
+  <script src="land.js?v=9"></script>
+</body>
+
+</html>

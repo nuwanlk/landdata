@@ -39,13 +39,14 @@ const FIELDS = [
   { key: 'ප්‍රමාණය', group: 'g1' },
   { key: 'මුල් හිමිකම් පාන්නා', group: 'g2' },
   { key: 'වර්තමාන හිමිකම් කියන්නා', group: 'g2' },
-  { key: '9 වගන්තිය හිමිකම් පරීක්ෂණ', group: 'g3', textarea: true },
-  { key: 'ජංගම සේවයට', group: 'g3', textarea: true },
+  { key: '9 වගන්තිය හිමිකම් පරීක්ෂණයට පැමිණියා', group: 'g3', textarea: true },
+  { key: 'ජංගම සේවයට පැමිණියා', group: 'g3', textarea: true },
   { key: 'ලබාදුන් ලේඛන', group: 'g3', textarea: true, full: true }
 ];
 const FIXED = FIELDS.map(f => f.key);
 
 const $ = id => document.getElementById(id);
+const formEl = $('f'), addFieldBtn = $('addField'), clearBtn = $('clearBtn');
 const extras = $('extras'), chipsBox = $('chips'), chipsWrap = $('chipsWrap');
 const datalist = $('cols'), emptyNote = $('emptyNote');
 const statusEl = $('status'), submitBtn = $('submitBtn');
@@ -60,29 +61,34 @@ let statusTimer;
 
 /* ---------- build fixed fields ---------- */
 const inputs = [];
-FIELDS.forEach((f, i) => {
-  const wrap = document.createElement('div');
-  wrap.className = 'field' + (f.full ? ' full' : '');
-  const id = 'fld' + i;
-  const label = document.createElement('label');
-  label.htmlFor = id;
-  label.textContent = f.key;
-  const el = document.createElement(f.textarea ? 'textarea' : 'input');
-  if (!f.textarea) el.type = 'text';
-  el.id = id;
-  el.dataset.key = f.key;
-  if (f.placeholder) el.placeholder = f.placeholder;
-  if (f.readOnly) {
-    el.readOnly = true;
-    el.setAttribute('aria-readonly', 'true');
-  }
-  wrap.append(label, el);
-  $(f.group).appendChild(wrap);
-  inputs.push(el);
-});
+if (formEl) {
+  FIELDS.forEach((f, i) => {
+    const groupEl = $(f.group);
+    if (!groupEl) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'field' + (f.full ? ' full' : '');
+    const id = 'fld' + i;
+    const label = document.createElement('label');
+    label.htmlFor = id;
+    label.textContent = f.key;
+    const el = document.createElement(f.textarea ? 'textarea' : 'input');
+    if (!f.textarea) el.type = 'text';
+    el.id = id;
+    el.dataset.key = f.key;
+    if (f.placeholder) el.placeholder = f.placeholder;
+    if (f.readOnly) {
+      el.readOnly = true;
+      el.setAttribute('aria-readonly', 'true');
+    }
+    wrap.append(label, el);
+    groupEl.appendChild(wrap);
+    inputs.push(el);
+  });
+}
 
 /* ---------- status helper ---------- */
 function setStatus(msg, type, autoClear) {
+  if (!statusEl) return;
   clearTimeout(statusTimer);
   statusEl.textContent = msg;
   statusEl.className = 'status' + (type ? ' ' + type : '');
@@ -91,14 +97,17 @@ function setStatus(msg, type, autoClear) {
 
 /* ---------- extra columns ---------- */
 function usedNames() {
+  if (!extras) return [];
   return [...extras.querySelectorAll('.k')].map(i => i.value.trim().toLowerCase());
 }
 
 function refreshEmptyNote() {
+  if (!emptyNote || !extras) return;
   emptyNote.style.display = extras.children.length ? 'none' : 'block';
 }
 
 function renderChips() {
+  if (!chipsBox || !datalist || !chipsWrap) return;
   const used = usedNames();
   chipsBox.innerHTML = '';
   datalist.innerHTML = '';
@@ -119,6 +128,7 @@ function renderChips() {
 }
 
 function addRow(name) {
+  if (!extras) return;
   name = name || '';
   const row = document.createElement('div');
   row.className = 'extra';
@@ -160,94 +170,100 @@ async function loadExtraColumns() {
   } catch (e) { /* the form still works without suggestions */ }
 }
 
-$('addField').onclick = () => addRow('');
+if (addFieldBtn) addFieldBtn.onclick = () => addRow('');
 
 /* ---------- clear ---------- */
 function clearForm() {
-  $('f').reset();
-  extras.innerHTML = '';
+  if (!formEl) return;
+  formEl.reset();
+  if (extras) extras.innerHTML = '';
   refreshEmptyNote();
   renderChips();
 }
-$('clearBtn').onclick = () => {
-  const hasData = inputs.some(i => i.value.trim()) || extras.children.length;
-  if (!hasData || confirm('Clear everything you typed?')) { clearForm(); setStatus(''); }
-};
+if (clearBtn) {
+  clearBtn.onclick = () => {
+    const hasData = inputs.some(i => i.value.trim()) || (extras && extras.children.length);
+    if (!hasData || confirm('Clear everything you typed?')) { clearForm(); setStatus(''); }
+  };
+}
 
 /* ---------- submit ---------- */
-$('f').addEventListener('submit', async (e) => {
-  e.preventDefault();
+  if (formEl) {
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault();
 
-  const data = {};
-  inputs.forEach(i => { data[i.dataset.key] = i.value.trim(); });
+      const data = {};
+      inputs.forEach(i => { data[i.dataset.key] = i.value.trim(); });
 
-  // extra fields
-  const seen = new Set();
-  for (const row of extras.querySelectorAll('.extra')) {
-    const k = row.querySelector('.k').value.trim();
-    const v = row.querySelector('.v').value.trim();
-    if (!k && !v) continue;
-    if (!k) { setStatus('Enter a column name for the extra field.', 'err'); row.querySelector('.k').focus(); return; }
-    if (FIXED.includes(k)) { setStatus('"' + k + '" is already a field above.', 'err'); row.querySelector('.k').focus(); return; }
-    if (seen.has(k.toLowerCase())) { setStatus('"' + k + '" is added twice.', 'err'); return; }
-    seen.add(k.toLowerCase());
-    data[k] = v;
-  }
-
-  // need at least one real value (the serial number alone doesn't count)
-  const hasValue = Object.keys(data).some(k => k !== FIXED[0] && data[k]);
-  if (!hasValue) { setStatus('Fill in at least one field before saving.', 'err', 4000); inputs[1].focus(); return; }
-
-  const { apiUrl, token } = getConfig();
-  if (!apiUrl) {
-    setStatus('API URL is not configured. Please set it in Settings.', 'err');
-    return;
-  }
-
-  submitBtn.disabled = true;
-  submitBtn.innerHTML = '<span class="spinner"></span>Saving…';
-  setStatus('');
-
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
-  try {
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token, hp: $('hp').value, data }),
-      signal: ctrl.signal
-    });
-    const out = await res.json();
-    if (out.ok) {
-      const saved = { ...data };
-      const returnedSerial = out.serial ?? out.serialNo ?? out.id ?? out[FIXED[0]] ?? (out.record && out.record[FIXED[0]]);
-      if (!saved[FIXED[0]] && returnedSerial != null && String(returnedSerial).trim()) {
-        saved[FIXED[0]] = String(returnedSerial).trim();
+      // extra fields
+      const seen = new Set();
+      for (const row of extras.querySelectorAll('.extra')) {
+        const k = row.querySelector('.k').value.trim();
+        const v = row.querySelector('.v').value.trim();
+        if (!k && !v) continue;
+        if (!k) { setStatus('Enter a column name for the extra field.', 'err'); row.querySelector('.k').focus(); return; }
+        if (FIXED.includes(k)) { setStatus('"' + k + '" is already a field above.', 'err'); row.querySelector('.k').focus(); return; }
+        if (seen.has(k.toLowerCase())) { setStatus('"' + k + '" is added twice.', 'err'); return; }
+        seen.add(k.toLowerCase());
+        data[k] = v;
       }
-      sessionRecords.push(saved);
-      saveLocalRecords(sessionRecords);
-      cachedRecords = null;
-      clearForm();
-      setStatus('සාර්ථකව සුරකින ලදී ✔  Saved', 'ok', 5000);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      renderSearchFields();
-      loadExtraColumns();
-    } else {
-      setStatus('Could not save: ' + (out.error || 'unknown error'), 'err');
-    }
-  } catch (err) {
-    setStatus(err.name === 'AbortError'
-      ? 'The server took too long. Check the sheet before trying again.'
-      : 'Network error. Check your connection and try again.', 'err');
-  } finally {
-    clearTimeout(timer);
-    submitBtn.disabled = false;
-    submitBtn.textContent = 'Save record';
-  }
-});
+
+      // need at least one real value (the serial number alone doesn't count)
+      const hasValue = Object.keys(data).some(k => k !== FIXED[0] && data[k]);
+      if (!hasValue) { setStatus('Fill in at least one field before saving.', 'err', 4000); inputs[1].focus(); return; }
+
+      const { apiUrl, token } = getConfig();
+      if (!apiUrl) {
+        setStatus('API URL is not configured. Please set it in Settings.', 'err');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner"></span>Saving…';
+      setStatus('');
+
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 25000);
+            try {
+              const res = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ token, hp: $('hp').value, data }),
+                signal: ctrl.signal
+              });
+              const out = await res.json();
+              if (out.ok) {
+                const saved = { ...data };
+                const returnedSerial = out.serial ?? out.serialNo ?? out.id ?? out[FIXED[0]] ?? (out.record && out.record[FIXED[0]]);
+                if (!saved[FIXED[0]] && returnedSerial != null && String(returnedSerial).trim()) {
+                  saved[FIXED[0]] = String(returnedSerial).trim();
+                }
+                sessionRecords.push(saved);
+                saveLocalRecords(sessionRecords);
+                cachedRecords = null;
+                clearForm();
+                setStatus('සාර්ථකව සුරකින ලදී ✔  Saved', 'ok', 5000);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                renderSearchFields();
+                loadExtraColumns();
+              } else {
+                setStatus('Could not save: ' + (out.error || 'unknown error'), 'err');
+              }
+            } catch (err) {
+              setStatus(err.name === 'AbortError'
+                ? 'The server took too long. Check the sheet before trying again.'
+                : 'Network error. Check your connection and try again.', 'err');
+            } finally {
+              clearTimeout(timer);
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Save record';
+            }
+  });
+}
 
 /* ---------- search ---------- */
 function setSearchStatus(msg, type) {
+  if (!searchStatusEl) return;
   searchStatusEl.textContent = msg;
   searchStatusEl.className = 'status search-status' + (type ? ' ' + type : '');
 }
@@ -326,6 +342,7 @@ function getAllSearchFieldNames() {
 }
 
 function renderSearchFields() {
+  if (!searchFieldEl) return;
   const prev = searchFieldEl.value;
   searchFieldEl.innerHTML = '';
   const allOpt = document.createElement('option');
@@ -700,19 +717,21 @@ async function searchRecords(query = searchQueryEl.value, field = searchFieldEl.
   }
 }
 
-searchBtn.onclick = () => searchRecords();
-searchQueryEl.addEventListener('keydown', e => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    searchRecords();
-  }
-});
-searchClearBtn.onclick = () => {
-  searchFieldEl.value = '';
-  searchQueryEl.value = '';
-  setSearchStatus('');
-  searchResultsEl.innerHTML = '';
-};
+if (searchBtn && searchFieldEl && searchQueryEl && searchClearBtn) {
+  searchBtn.onclick = () => searchRecords();
+  searchQueryEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      searchRecords();
+    }
+  });
+  searchClearBtn.onclick = () => {
+    searchFieldEl.value = '';
+    searchQueryEl.value = '';
+    setSearchStatus('');
+    if (searchResultsEl) searchResultsEl.innerHTML = '';
+  };
+}
 
 function syncConfigNotice() {
   if (configNoticeEl) configNoticeEl.hidden = Boolean(getConfig().apiUrl);
