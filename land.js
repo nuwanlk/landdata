@@ -39,8 +39,8 @@ const FIELDS = [
   { key: 'ප්‍රමාණය', group: 'g1' },
   { key: 'මුල් හිමිකම් පාන්නා', group: 'g2' },
   { key: 'වර්තමාන හිමිකම් කියන්නා', group: 'g2' },
-  { key: '9 වගන්තිය හිමිකම් පරීක්ෂණයට පැමිණියා', group: 'g3', options: ['ඔව්', 'නැත'] },
-  { key: 'ජංගම සේවයට පැමිණියා', group: 'g3', options: ['ඔව්', 'නැත'] },
+  { key: '9 වගන්තිය හිමිකම් පරීක්ෂණ', label: '9 වගන්තිය හිමිකම් පරීක්ෂණයට පැමිණියා', group: 'g3', options: ['ඔව්', 'නැත'] },
+  { key: 'ජංගම සේවයට', label: 'ජංගම සේවයට පැමිණියා', group: 'g3', options: ['ඔව්', 'නැත'] },
   { key: 'ලබාදුන් ලේඛන', group: 'g3', textarea: true, full: true }
 ];
 const FIXED = FIELDS.map(f => f.key);
@@ -101,7 +101,7 @@ if (formEl) {
     wrap.className = 'field' + (f.full ? ' full' : '');
     const id = 'fld' + i;
     const label = document.createElement('label');
-    label.textContent = f.key;
+    label.textContent = f.label || f.key;
 
     if (Array.isArray(f.options)) {
       const rg = createRadioGroup(id, f.options, '');
@@ -573,7 +573,7 @@ function enterEditMode(item, rec) {
     wrap.className = 'field' + ((fieldDef && fieldDef.full) ? ' full' : '');
     const lbl = document.createElement('label');
     const inputId = 'edit-' + (rowNum || 'r') + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
-    lbl.textContent = key;
+    lbl.textContent = (fieldDef && fieldDef.label) || key;
 
     if (fieldDef && Array.isArray(fieldDef.options)) {
       const rg = createRadioGroup(inputId, fieldDef.options, origRaw.trim());
